@@ -913,7 +913,7 @@
             name: el.name || null,
             text: el.textContent?.trim().substring(0, 100) || null,
             href: el.href || null,
-            value: el.value?.substring(0, 100) || null,
+            value: valueText(el, 100) || null,
             placeholder: el.placeholder || null,
             ariaLabel: el.getAttribute('aria-label'),
             position: {
@@ -950,7 +950,7 @@
           id: el.id,
           placeholder: el.placeholder,
           required: el.required,
-          value: el.type === 'password' ? '***' : el.value?.substring(0, 50)
+          value: el.type === 'password' ? '***' : valueText(el, 50)
         }))
       })),
       headings: Array.from(document.querySelectorAll('h1, h2, h3')).slice(0, 20).map(h => ({
@@ -1670,6 +1670,14 @@
     return new Promise(resolve => setTimeout(resolve, ms));
   }
 
+  // element.value is not always a string: <li>, <progress> and <meter> have
+  // numeric values, and custom elements can define it as anything.
+  function valueText(element, maxLength) {
+    const value = element.value;
+    if (typeof value !== 'string' && typeof value !== 'number') return null;
+    return String(value).substring(0, maxLength);
+  }
+
   function isVisible(element) {
     const style = window.getComputedStyle(element);
     const rect = element.getBoundingClientRect();
@@ -1692,7 +1700,7 @@
       name: element.name || null,
       type: element.type || null,
       text: element.textContent?.trim().substring(0, 200) || null,
-      value: element.value?.substring(0, 200) || null,
+      value: valueText(element, 200) || null,
       href: element.href || null,
       src: element.src || null,
       placeholder: element.placeholder || null,
