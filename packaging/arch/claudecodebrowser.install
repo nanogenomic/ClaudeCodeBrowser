@@ -1,0 +1,25 @@
+post_install() {
+  cat <<'EOF'
+==> ClaudeCodeBrowser
+  Register the MCP server with Claude Code (once per user):
+      claude mcp add -s user claudecodebrowser -- claudecodebrowser-mcp
+
+  Load the Firefox extension from /usr/share/claudecodebrowser/extension
+  (about:debugging -> This Firefox -> Load Temporary Add-on -> manifest.json),
+  or install a signed .xpi.
+
+  If you used scripts/install.sh before, Firefox will keep using that copy
+  until you remove its per-user manifest and stop the old server:
+      rm ~/.mozilla/native-messaging-hosts/claudecodebrowser.json
+      pkill -f 'claudecodebrowser/mcp-server/server\.py'
+  Per-user state (api_token, safety.json, logs, screenshots) stays in
+  ~/.claudecodebrowser.
+EOF
+}
+
+post_upgrade() {
+  cat <<'EOF'
+==> Restart the MCP server to load the new version (it is respawned on demand):
+      pkill -f 'claudecodebrowser/mcp-server/server\.py'
+EOF
+}
