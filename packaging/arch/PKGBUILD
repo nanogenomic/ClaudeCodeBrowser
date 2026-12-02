@@ -1,0 +1,82 @@
+# Maintainer: utku-helvaci
+
+_pkgname=claudecodebrowser
+pkgname=claudecodebrowser-git
+pkgver=1.4.0.r34.g96a7fd3
+pkgrel=1
+pkgdesc='Browser automation for Claude Code: MCP server, Firefox native messaging host and agent'
+arch=('any')
+url='https://github.com/nanogenomic/ClaudeCodeBrowser'
+license=('MIT')
+depends=('python' 'python-websockets')
+makedepends=('git')
+optdepends=(
+  'firefox: attended mode through the ClaudeCodeBrowser extension'
+  'python-playwright: headless mode (CLAUDE_BROWSER_HEADLESS=1)'
+  'lsof: lets the native host restart a stuck MCP server'
+)
+provides=("$_pkgname")
+conflicts=("$_pkgname")
+install=$_pkgname.install
+source=("$_pkgname::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$_pkgname"
+  local ver
+  ver=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' extension/manifest.json)
+  printf '%s.r%s.g%s' "$ver" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+# Write a /usr/bin launcher. Wrappers instead of symlinks: the scripts locate
+# their siblings via Path(__file__).parent, which a symlink would point at /usr/bin.
+_launcher() {
+  install -Dm755 /dev/stdin "$pkgdir/usr/bin/$1" <<EOF
+#!/bin/sh
+exec /usr/lib/$_pkgname/$2 "\$@"
+EOF
+}
+
+package() {
+  cd "$_pkgname"
+  local libdir=/usr/lib/$_pkgname
+
+  install -Dm755 native-host/claudecodebrowser_host.py -t "$pkgdir$libdir/native-host"
+  install -Dm755 mcp-server/server.py mcp-server/stdio_wrapper.py -t "$pkgdir$libdir/mcp-server"
+  install -Dm644 mcp-server/safety.py mcp-server/headless_backend.py -t "$pkgdir$libdir/mcp-server"
+  install -Dm755 agent/browser_agent.py -t "$pkgdir$libdir/agent"
+
+  # Firefox runs the native host via its shebang with whatever PATH Firefox
+  # inherited. Pin the system interpreter so python-websockets is always
+  # importable (a venv/pyenv python3 earlier in PATH may not have it). The
+  # host and wrapper spawn server.py with sys.executable, so this carries over.
+  sed -i '1s|^#!/usr/bin/env python3$|#!/usr/bin/python3|' "$pkgdir$libdir"/*/*.py
+
+  # Modules are imported from a root-owned directory; ship the bytecode
+  # rather than have Python try (and fail) to write __pycache__ at runtime.
+  python -m compileall -q -o 0 -o 1 -d "$libdir" "$pkgdir$libdir"
+
+  _launcher claudecodebrowser-server mcp-server/server.py
+  _launcher claudecodebrowser-mcp    mcp-server/stdio_wrapper.py
+  _launcher claudecodebrowser-agent  agent/browser_agent.py
+
+  # System-wide Firefox native messaging manifest. A per-user manifest in
+  # ~/.mozilla/native-messaging-hosts (from scripts/install.sh) takes precedence.
+  install -Dm644 /dev/stdin "$pkgdir/usr/lib/mozilla/native-messaging-hosts/$_pkgname.json" <<EOF
+{
+  "name": "claudecodebrowser",
+  "description": "ClaudeCodeBrowser Native Messaging Host",
+  "path": "$libdir/native-host/claudecodebrowser_host.py",
+  "type": "stdio",
+  "allowed_extensions": [
+    "claudecodebrowser@ligandal.com"
+  ]
+}
+EOF
+
+  # Unpacked extension, for about:debugging or for packaging/signing.
+  find extension -type f -exec install -Dm644 {} "$pkgdir/usr/share/$_pkgname/{}" \;
+
+  install -Dm644 README.md CHANGELOG.md -t "$pkgdir/usr/share/doc/$_pkgname"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

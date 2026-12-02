@@ -1,0 +1,5 @@
+# makepkg output (src/, pkg/, the git clone, built packages)
+/*
+!/.gitignore
+!/PKGBUILD
+!/*.install
