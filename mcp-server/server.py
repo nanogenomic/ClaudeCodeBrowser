@@ -285,7 +285,7 @@ MCP_TOOLS: List[MCPTool] = [
     ),
     MCPTool(
         name="browser_get_tabs",
-        description="Get list of open browser tabs (URL, title, active status, loading state, whether playing audio). Defaults to the current window and a max of 50 tabs to keep results small when many tabs are open — pass current_window_only=false to see every window, or url_pattern to filter.",
+        description="Get list of open browser tabs (URL, title, active status, loading state, whether playing audio) and their tab groups: each grouped tab carries groupId, and `groups` lists every group in scope with its title, color, collapsed state and tab count (Firefox 139+). Defaults to the current window and a max of 50 tabs to keep results small when many tabs are open — pass current_window_only=false to see every window, or url_pattern to filter.",
         input_schema={
             "type": "object",
             "properties": {

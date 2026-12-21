@@ -668,9 +668,11 @@ async function getAllTabs(options = {}) {
     const limit = Number.isInteger(options.limit) ? options.limit : 50;
 
     const queryOpts = currentWindowOnly ? { currentWindow: true } : {};
-    let tabs = await browser.tabs.query(queryOpts);
+    const scopeTabs = await browser.tabs.query(queryOpts);
+    let tabs = scopeTabs;
     const windows = await browser.windows.getAll();
     const windowMap = new Map(windows.map(w => [w.id, w]));
+    const groupInfo = await getTabGroups(currentWindowOnly, scopeTabs);
 
     const totalMatched = urlPattern ? tabs.filter(t => urlPattern.test(t.url)).length : tabs.length;
     if (urlPattern) {
@@ -694,6 +696,9 @@ async function getAllTabs(options = {}) {
           status: t.status,  // "loading" or "complete"
           audible: t.audible  // playing audio
         };
+        if (t.groupId >= 0) {
+          base.groupId = t.groupId;  // matches an id in `groups`; absent = ungrouped
+        }
         if (includeFavicon) {
           base.favIconUrl = t.favIconUrl;
         }
@@ -702,6 +707,7 @@ async function getAllTabs(options = {}) {
         }
         return base;
       }),
+      ...groupInfo,
       returnedTabs: pageTabs.length,
       truncated,
       scope: currentWindowOnly ? 'current_window' : 'all_windows',
@@ -716,6 +722,41 @@ async function getAllTabs(options = {}) {
     };
   } catch (error) {
     return { success: false, error: error.message };
+  }
+}
+
+// Tab groups in the same scope as getAllTabs' tabs. browser.tabGroups needs
+// Firefox 139+ and the "tabGroups" permission; tab.groupId alone is 138+.
+// tabCount counts the whole scope, so it stays right when the tab list is
+// cut by url_pattern or limit.
+async function getTabGroups(currentWindowOnly, scopeTabs) {
+  if (!browser.tabGroups) {
+    return { groups: [], groupsSupported: false };
+  }
+  try {
+    // tabGroups.query resolves WINDOW_ID_CURRENT without the caller's
+    // context, so take the window from the tabs already queried instead.
+    let queryInfo = {};
+    if (currentWindowOnly) {
+      if (scopeTabs.length === 0) {
+        return { groups: [], groupsSupported: true };
+      }
+      queryInfo = { windowId: scopeTabs[0].windowId };
+    }
+    const groups = await browser.tabGroups.query(queryInfo);
+    return {
+      groups: groups.map(g => ({
+        id: g.id,
+        title: g.title || '',
+        color: g.color,
+        collapsed: g.collapsed,
+        windowId: g.windowId,
+        tabCount: scopeTabs.filter(t => t.groupId === g.id).length
+      })),
+      groupsSupported: true
+    };
+  } catch (error) {
+    return { groups: [], groupsSupported: true, groupsError: error.message };
   }
 }
 
