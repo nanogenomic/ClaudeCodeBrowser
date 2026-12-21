@@ -467,7 +467,7 @@ agent.fill_form({
 #### Tab Management
 | Tool | Description |
 |------|-------------|
-| `browser_get_tabs` | List all open browser tabs |
+| `browser_get_tabs` | List open browser tabs and their tab groups (name, color, collapsed, tab count) |
 | `browser_create_tab` | Create a new tab |
 | `browser_close_tab` | Close a tab by ID |
 | `browser_focus_tab` | Focus/activate a tab by ID |

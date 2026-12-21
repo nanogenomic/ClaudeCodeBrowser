@@ -9,6 +9,7 @@
   "permissions": [
     "activeTab",
     "tabs",
+    "tabGroups",
     "nativeMessaging",
     "notifications",
     "storage",

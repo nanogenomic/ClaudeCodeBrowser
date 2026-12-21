@@ -4,6 +4,15 @@ All notable changes to ClaudeCodeBrowser are documented here. Versions follow
 [semantic versioning](https://semver.org/). The MCP server, extension, and
 docs are versioned together.
 
+## [Unreleased]
+
+### Added
+- **Tab groups in `browser_get_tabs`** — each grouped tab carries `groupId`,
+  and the response lists the groups in scope (`groups`: id, title, color,
+  collapsed, windowId, tabCount). Needs Firefox 139+ and the `tabGroups`
+  permission, which Firefox grants without a prompt; on older Firefox
+  `groupsSupported` is false and the tab list is unchanged.
+
 ## [1.4.0]
 
 ### Added
