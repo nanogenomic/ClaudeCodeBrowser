@@ -477,7 +477,9 @@
         });
       }
 
-      approveBtn.addEventListener('click', () => finish(true, false));
+      // The banner is part of the page's DOM, so the page (or a script run by
+      // the agent) can click this button too. Only a real click may approve.
+      approveBtn.addEventListener('click', (e) => { if (e.isTrusted) finish(true, false); });
       denyBtn.addEventListener('click', () => finish(false, false));
       setTimeout(() => finish(false, true), timeoutMs);
     });
