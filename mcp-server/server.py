@@ -30,7 +30,7 @@ import sys
 import base64
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from dataclasses import dataclass, asdict
 from datetime import datetime
 
@@ -1015,7 +1015,12 @@ class MCPHTTPHandler(BaseHTTPRequestHandler):
         # Safety guard: scheme/blocklist checks, read-only mode, script toggle,
         # protected-domain confirmation, rate limiting, audit logging.
         guard = get_safety_guard()
-        denial = guard.check(tool_name, arguments)
+        page_url = None
+        if guard.needs_page_url(tool_name, arguments):
+            page_url, problem = self._tab_url(arguments.get('tab_id'))
+            if problem:
+                return problem
+        denial = guard.check(tool_name, arguments, page_url=page_url)
 
         # Duo-style human approval: when a protected action needs confirmation
         # and a human is (potentially) at the browser, ask them directly with
@@ -1027,7 +1032,8 @@ class MCPHTTPHandler(BaseHTTPRequestHandler):
                 and not HEADLESS_MODE):
             approval = self._request_human_approval(tool_name, arguments, denial)
             if approval.get('success') and approval.get('approved'):
-                denial = guard.check(tool_name, dict(arguments), human_approved=True)
+                denial = guard.check(tool_name, dict(arguments), human_approved=True,
+                                     page_url=page_url)
             elif approval.get('success') and approval.get('approved') is False:
                 return {'success': False,
                         'safety_decision': 'human_denied',
@@ -1119,6 +1125,28 @@ class MCPHTTPHandler(BaseHTTPRequestHandler):
                 get_safety_guard().config.get('allow_password_typing', False))
 
         return self._dispatch_action(action, tab_id, arguments)
+
+    def _tab_url(self, tab_id: Optional[int]) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
+        """Ask the browser which page a tab (default: the active one) shows.
+
+        Returns (url, None), or (None, error result) if that is unknown. The
+        action must not run then: it might be aimed at a protected site.
+        """
+        if tab_id is not None and not HEADLESS_MODE:
+            result = self._dispatch_action('getTabInfo', tab_id, {})
+            tab = result.get('tab') or {}
+        else:
+            result = self._dispatch_action('getTabs', None, {'limit': 100000})
+            tabs = [t for t in result.get('tabs') or []
+                    if (t.get('active') if tab_id is None else t.get('id') == tab_id)]
+            tab = max(tabs, key=lambda t: bool(t.get('windowFocused')), default={})
+        if result.get('success') and tab.get('url'):
+            return tab['url'], None
+        return None, {
+            'success': False,
+            'error': 'Could not check whether the target tab shows a protected site: '
+                     + (result.get('error') or 'no such tab.')
+        }
 
     def _dispatch_action(self, action: str, tab_id: Optional[int],
                          arguments: Dict[str, Any]) -> Dict[str, Any]:
