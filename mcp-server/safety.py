@@ -131,6 +131,12 @@ SCRIPT_TOOLS = {
 # state-changing ACT tool: blocked in read-only mode, confirmation required on
 # protected domains.
 
+# ACT tools that do not work on the page of one existing tab.
+_NO_TARGET_TAB = {
+    'browser_navigate', 'browser_create_tab', 'browser_reload_all',
+    'browser_reload_by_url', 'browser_run_workflow',
+}
+
 # Argument keys whose values never appear in the audit log.
 _SENSITIVE_ARGS = {'text', 'script', 'value', 'password', 'steps', 'action_script', 'condition'}
 
@@ -195,8 +201,11 @@ class SafetyGuard:
     # Public API
 
     def check(self, tool_name: str, arguments: Dict[str, Any],
-              human_approved: bool = False) -> Optional[Dict[str, Any]]:
+              human_approved: bool = False,
+              page_url: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """Return None if the call may proceed, or an error dict to send back.
+
+        page_url is the URL the target tab shows right now; see needs_page_url().
 
         human_approved=True means the person at the browser explicitly
         approved this exact call (via the in-page Approve/Deny overlay), which
@@ -208,12 +217,27 @@ class SafetyGuard:
         target_url = self._target_url(arguments)
         confirm_token = arguments.pop('confirm_token', None)
 
-        denial = self._check_inner(tool_name, target_url, confirm_token, human_approved)
-        self._audit(tool_name, arguments, target_url,
+        denial = self._check_inner(tool_name, target_url, confirm_token, human_approved,
+                                   page_url)
+        self._audit(tool_name, arguments, target_url or page_url,
                     ('allowed_by_human' if human_approved and denial is None else
                      'allowed' if denial is None else
                      denial.get('safety_decision', 'denied')))
         return denial
+
+    def needs_page_url(self, tool_name: str, arguments: Dict[str, Any]) -> bool:
+        """True if check() has to know which page the target tab shows.
+
+        The last URL seen in a result is not enough: the call may name another
+        tab, and the user may have switched tabs or followed a link since.
+        """
+        return bool(self.config.get('enabled', True)
+                    and self.config.get('confirm_protected_actions', True)
+                    and not self.config.get('read_only', False)
+                    and self._protected
+                    and tool_name not in OBSERVE_TOOLS
+                    and tool_name not in _NO_TARGET_TAB
+                    and self._target_url(arguments) is None)
 
     def note_url(self, result: Dict[str, Any]):
         """Track the browser's current URL from a tool result, if it has one."""
@@ -252,7 +276,8 @@ class SafetyGuard:
 
     def _check_inner(self, tool_name: str, target_url: Optional[str],
                      confirm_token: Optional[str],
-                     human_approved: bool = False) -> Optional[Dict[str, Any]]:
+                     human_approved: bool = False,
+                     page_url: Optional[str] = None) -> Optional[Dict[str, Any]]:
         is_observe = tool_name in OBSERVE_TOOLS
         is_script = tool_name in SCRIPT_TOOLS
 
@@ -296,7 +321,7 @@ class SafetyGuard:
 
         # 5. Protected-domain confirmation for state-changing actions.
         if self.config.get('confirm_protected_actions', True):
-            check_url = target_url if target_url is not None else self._current_url
+            check_url = target_url or page_url or self._current_url
             matched = self._matched_protected(check_url)
             if matched:
                 if human_approved:
